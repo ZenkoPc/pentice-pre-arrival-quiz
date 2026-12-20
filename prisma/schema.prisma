@@ -1,0 +1,214 @@
+// Data model for the pre-arrival quiz. See docs/design.md and DESIGN.md.
+// CHECK constraints and immutability triggers live in the init migration SQL,
+// because Prisma's schema language cannot express them.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+// The connection URL is set in prisma.config.ts (Prisma 7).
+datasource db {
+  provider = "postgresql"
+}
+
+enum VersionStatus {
+  generating
+  published
+  failed
+
+  @@map("version_status")
+}
+
+enum AttemptStatus {
+  pending
+  submitted
+
+  @@map("attempt_status")
+}
+
+enum MultiPolicy {
+  proportional
+  penalized
+
+  @@map("multi_policy")
+}
+
+enum Category {
+  check_in_out
+  guests_visitors
+  noise
+  parking
+  smoking
+  pets
+  deposits_damages
+  trash
+  amenities
+  emergencies
+
+  @@map("category")
+}
+
+model Building {
+  id              Int      @id @default(autoincrement())
+  name            String
+  rulesUrl        String   @map("rules_url")
+  // Null until the first version is published. Publish is a compare-and-set on this column.
+  activeVersionId Int?     @unique @map("active_version_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  activeVersion RulesetVersion?  @relation("ActiveVersion", fields: [activeVersionId], references: [id])
+  versions      RulesetVersion[] @relation("BuildingVersions")
+  attempts      Attempt[]
+
+  @@map("buildings")
+}
+
+model RulesetVersion {
+  id            Int           @id @default(autoincrement())
+  buildingId    Int           @map("building_id")
+  contentHash   String        @map("content_hash")
+  rawMarkdown   String        @map("raw_markdown")
+  // { [sectionKey]: sectionHash }
+  sectionHashes Json          @map("section_hashes")
+  status        VersionStatus @default(generating)
+  // Set by Postgres now() on every claim (also when a failed version is taken over),
+  // so "newer" is decided by one clock even with several app servers.
+  claimedAt     DateTime      @default(now()) @map("claimed_at") @db.Timestamptz(6)
+  publishedAt   DateTime?     @map("published_at") @db.Timestamptz(6)
+  failureReason String?       @map("failure_reason")
+
+  building        Building          @relation("BuildingVersions", fields: [buildingId], references: [id])
+  activeFor       Building?         @relation("ActiveVersion")
+  questions       VersionQuestion[]
+  originQuestions Question[]
+  attempts        Attempt[]
+  llmCalls        LlmCall[]
+
+  @@unique([buildingId, contentHash])
+  @@map("ruleset_versions")
+}
+
+// Immutable: never updated or deleted (enforced by a trigger).
+model Question {
+  id              Int      @id @default(autoincrement())
+  // The version whose rules text produced this question (audit trail).
+  originVersionId Int      @map("origin_version_id")
+  sectionKey      String   @map("section_key")
+  sectionHash     String   @map("section_hash")
+  category        Category
+  text            String
+  options         String[]
+  correctIndices  Int[]    @map("correct_indices")
+  isMulti         Boolean  @map("is_multi")
+  sourceQuote     String   @map("source_quote")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  originVersion    RulesetVersion    @relation(fields: [originVersionId], references: [id])
+  versions         VersionQuestion[]
+  attemptQuestions AttemptQuestion[]
+
+  @@map("questions")
+}
+
+// Links a version to its question bank, so a carried-over question keeps its id and stats.
+model VersionQuestion {
+  versionId  Int @map("version_id")
+  questionId Int @map("question_id")
+
+  version  RulesetVersion @relation(fields: [versionId], references: [id])
+  question Question       @relation(fields: [questionId], references: [id])
+
+  @@id([versionId, questionId])
+  @@index([questionId])
+  @@map("version_questions")
+}
+
+// Frozen when created: version, threshold and policy. Frozen entirely once submitted (trigger).
+model Attempt {
+  id              Int           @id @default(autoincrement())
+  // Unguessable token for the guest's quiz link.
+  token           String        @unique
+  // The guest's account id (the JWT `sub`).
+  guestRef        String        @map("guest_ref")
+  buildingId      Int           @map("building_id")
+  versionId       Int           @map("version_id")
+  attemptNumber   Int           @map("attempt_number")
+  status          AttemptStatus @default(pending)
+  thresholdUsed   Float         @map("threshold_used")
+  multiPolicyUsed MultiPolicy   @map("multi_policy_used")
+  // Exact weighted score on the 0-4 scale; rounded only for display.
+  finalScore      Float?        @map("final_score")
+  passed          Boolean?
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  submittedAt     DateTime?     @map("submitted_at") @db.Timestamptz(6)
+
+  building  Building          @relation(fields: [buildingId], references: [id])
+  version   RulesetVersion    @relation(fields: [versionId], references: [id])
+  questions AttemptQuestion[]
+
+  // Two retakes sent at the same moment cannot both create the same attempt number.
+  @@unique([guestRef, buildingId, attemptNumber])
+  @@index([buildingId])
+  @@map("attempts")
+}
+
+// Immutable: the questions, their order and weights as shown to the guest.
+model AttemptQuestion {
+  attemptId  Int   @map("attempt_id")
+  position   Int
+  questionId Int   @map("question_id")
+  weight     Float
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id])
+  question Question @relation(fields: [questionId], references: [id])
+  answer   Answer?
+
+  @@id([attemptId, position])
+  @@unique([attemptId, questionId])
+  @@index([questionId])
+  @@map("attempt_questions")
+}
+
+// Immutable. One row per attempt question at submit, unanswered ones included
+// (empty selection, score 0). The composite FK only allows questions of that attempt.
+model Answer {
+  attemptId  Int   @map("attempt_id")
+  questionId Int   @map("question_id")
+  selected   Int[]
+  score      Float
+
+  attemptQuestion AttemptQuestion @relation(fields: [attemptId, questionId], references: [attemptId, questionId])
+
+  @@id([attemptId, questionId])
+  @@index([questionId])
+  @@map("answers")
+}
+
+// One row per LLM call made during a sync: the minimal observability.
+model LlmCall {
+  id            Int      @id @default(autoincrement())
+  versionId     Int      @map("version_id")
+  sectionKey    String   @map("section_key")
+  provider      String
+  model         String
+  // 1 for the first try, 2 for the retry on a transient error.
+  tryNumber     Int      @map("try_number")
+  latencyMs     Int      @map("latency_ms")
+  inputTokens   Int?     @map("input_tokens")
+  outputTokens  Int?     @map("output_tokens")
+  acceptedCount Int      @default(0) @map("accepted_count")
+  // Questions dropped by validation, each with its reasons.
+  rejected      Json     @default("[]")
+  // Set when the call itself failed (timeout, 429, 5xx, unparseable output).
+  error         String?
+  fallbackUsed  Boolean  @default(false) @map("fallback_used")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  version RulesetVersion @relation(fields: [versionId], references: [id])
+
+  @@index([versionId])
+  @@map("llm_calls")
+}

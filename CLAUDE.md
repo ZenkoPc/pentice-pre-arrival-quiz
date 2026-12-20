@@ -95,4 +95,4 @@ Read `AGENTS.md` for this NestJS version (ESM, relative imports end in `.js`, Vi
 - **Immutability:** questions are never updated after insert. Submitted attempts and their answers are never changed.
 - **No building-specific code:** both house-rules files go through the same code path; only the URL differs.
 - **Synthetic content only.**
-- **Build order:** scoring, then generation and validation, then DB and sync, then the attempts and ops API, then the README.
+- **Build order:** DB and models, then scoring, then generation and validation, then sync, then the attempts and ops API (with JWT auth), then the README.
