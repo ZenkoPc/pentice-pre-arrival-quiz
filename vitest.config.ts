@@ -8,5 +8,11 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.spec.ts'],
+    coverage: {
+      include: ['src/**/*.ts'],
+      exclude: ['src/generated/**'],
+      // Scoring is graded, so `npm run test:cov` fails below 100% on it.
+      thresholds: { 'src/domain/scoring.ts': { 100: true } },
+    },
   },
 });
