@@ -34,10 +34,12 @@ describe('assembleQuiz (seeded)', () => {
   it('gives the same quiz for the same seed, with a multi-answer question and risk ascending', () => {
     const options = { size: 6, risk, seed: 42 };
 
-    const quiz = assembleQuiz([bank], options);
+    const quiz = assembleQuiz([{ questions: bank }], options);
 
-    expect(quiz).toEqual(assembleQuiz([bank], options));
-    expect(quiz).not.toEqual(assembleQuiz([bank], { ...options, seed: 7 }));
+    expect(quiz).toEqual(assembleQuiz([{ questions: bank }], options));
+    expect(quiz).not.toEqual(
+      assembleQuiz([{ questions: bank }], { ...options, seed: 7 }),
+    );
     expect(quiz?.map((q) => q.position)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(quiz?.map((q) => q.weight)).toEqual([
       1,
@@ -54,17 +56,38 @@ describe('assembleQuiz (seeded)', () => {
     expect(risks).toEqual([...risks].sort((a, b) => a - b));
   });
 
-  it('takes missed questions first, then unseen ones, and returns null when too few remain', () => {
-    const missed = bank.slice(0, 3);
-    const unseen = bank.slice(3, 9);
+  it('caps missed questions at half the quiz, then unseen ones, then the rest of the missed', () => {
+    const missed = bank.slice(0, 5);
+    const options = { size: 6, risk, seed: 1 };
+    const isMissed = (id: number) => missed.some((q) => q.id === id);
+    const missedIn = (quiz: ReturnType<typeof assembleQuiz>) =>
+      (quiz ?? []).filter((q) => isMissed(q.questionId)).length;
 
-    const retake = assembleQuiz([missed, unseen], { size: 6, risk, seed: 1 });
+    // Enough unseen: exactly floor(6 / 2) = 3 missed questions.
+    const plenty = assembleQuiz(
+      [{ questions: missed, max: 3 }, { questions: bank.slice(5, 11) }],
+      options,
+    );
+    expect(plenty).toHaveLength(6);
+    expect(missedIn(plenty)).toBe(3);
 
-    const ids = new Set(retake?.map((q) => q.questionId));
-    expect(ids.size).toBe(6);
-    for (const question of missed) expect(ids.has(question.id)).toBe(true);
+    // Only 2 unseen: 3 missed, 2 unseen, then 1 more missed.
+    const short = assembleQuiz(
+      [{ questions: missed, max: 3 }, { questions: bank.slice(5, 7) }],
+      options,
+    );
+    expect(missedIn(short)).toBe(4);
+    expect(new Set(short?.map((q) => q.questionId)).size).toBe(6);
+
+    // Fewer candidates than the quiz size: null.
     expect(
-      assembleQuiz([missed, bank.slice(3, 5)], { size: 6, risk, seed: 1 }),
+      assembleQuiz(
+        [
+          { questions: missed.slice(0, 2), max: 3 },
+          { questions: bank.slice(5, 7) },
+        ],
+        options,
+      ),
     ).toBeNull();
   });
 });

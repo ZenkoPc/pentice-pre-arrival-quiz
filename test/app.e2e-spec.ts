@@ -41,6 +41,14 @@ describe('auth (e2e)', () => {
       .get('/v1/buildings/999999')
       .auth(sign({ sub: 'x', role: 'admin' }), { type: 'bearer' })
       .expect(401);
+    const noExpiry = new JwtService({ secret: process.env.JWT_SECRET }).sign(
+      { sub: 'staff-e2e', role: 'staff' },
+      { algorithm: 'HS256' },
+    );
+    await request(server)
+      .get('/v1/buildings/999999')
+      .auth(noExpiry, { type: 'bearer' })
+      .expect(401);
     await request(server)
       .get('/v1/buildings/999999')
       .auth(guest, { type: 'bearer' })

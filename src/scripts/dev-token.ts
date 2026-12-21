@@ -1,5 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
-import { tokenClaimsSchema } from '../auth/auth-user.js';
+import { subjectClaimsSchema } from '../auth/auth-user.js';
 import { env } from '../config/env.js';
 
 // Mints a demo token signed with JWT_SECRET, valid for 12 hours. In
@@ -7,7 +7,8 @@ import { env } from '../config/env.js';
 // Usage: npm run token:dev -- guest <guestRef>   |   npm run token:dev -- staff [staffRef]
 
 const [role, ref] = process.argv.slice(2);
-const claims = tokenClaimsSchema.safeParse({
+// exp comes from expiresIn below.
+const claims = subjectClaimsSchema.safeParse({
   role,
   sub: ref ?? (role === 'staff' ? 'staff-1' : undefined),
 });

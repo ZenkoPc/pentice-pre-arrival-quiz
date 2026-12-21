@@ -176,14 +176,15 @@ describe('AttemptsService (Postgres)', () => {
       ConflictException,
     );
 
-    // Attempt 2: none of the right answers, all 4 missed questions first.
+    // Attempt 2: none of the right answers; missed questions fill half the quiz.
     const second = await attempts.retake(guestA, first.attempt.token);
     const ids2 = await questionIds(second.token);
     expect(second.attemptNumber).toBe(2);
     expect(ids2).toHaveLength(6);
     for (const mastered of ids1.slice(0, 2))
       expect(ids2).not.toContain(mastered);
-    for (const missed of ids1.slice(2)) expect(ids2).toContain(missed);
+    // 4 missed, capped at floor(6 / 2) = 3; the other 3 are unseen.
+    expect(ids2.filter((id) => ids1.slice(2).includes(id))).toHaveLength(3);
 
     // Attempts 2 and 3 fail; a 4th is over the maximum of 3.
     await attempts.submit(

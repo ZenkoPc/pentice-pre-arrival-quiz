@@ -1,12 +1,12 @@
-# Pentice pre-arrival quiz: the whole flow, for the VS Code REST Client or the
-# JetBrains HTTP client. Start the server first (npm run start:dev), then mint
-# tokens and paste them below:
+# Pentice pre-arrival quiz: the whole flow, for the VS Code REST Client.
+# Start the server (npm run start:dev), mint two tokens and put them in .env
+# as DEV_STAFF_TOKEN and DEV_GUEST_TOKEN:
 #   npm run token:dev -- staff
 #   npm run token:dev -- guest guest-123
 
 @baseUrl = http://localhost:3000
-@staffToken = paste-the-staff-token-here
-@guestToken = paste-the-guest-token-here
+@staffToken = {{$dotenv DEV_STAFF_TOKEN}}
+@guestToken = {{$dotenv DEV_GUEST_TOKEN}}
 
 ### 1. Staff registers a building (201)
 # @name createBuilding

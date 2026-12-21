@@ -18,6 +18,13 @@ export interface PlannedQuestion {
   weight: number;
 }
 
+/** Candidates of one preference level; `max` caps how many come first. */
+export interface CandidateGroup {
+  questions: readonly BankQuestion[];
+  /** Past the cap, the rest go to the end of the line, after every other group. */
+  max?: number;
+}
+
 export interface AssemblyOptions {
   size: number;
   /** Higher risk goes later in the quiz, where it weighs more. */
@@ -48,17 +55,26 @@ function shuffle<T>(items: readonly T[], random: () => number): T[] {
 
 /**
  * Picks `size` questions from `groups`, taken in order of preference, each
- * group shuffled with the seed. If no pick is multi-answer but a candidate is,
+ * group shuffled with the seed and cut at its `max`; what a cap leaves out is
+ * used only after every group. If no pick is multi-answer but a candidate is,
  * the last pick (the least preferred) is swapped for it. The picks are then
  * ordered by category risk, lowest first, with ties in shuffled order, and
  * get their weights 1.1^(i-1). Null when there are fewer candidates than `size`.
  */
 export function assembleQuiz(
-  groups: readonly (readonly BankQuestion[])[],
+  groups: readonly CandidateGroup[],
   options: AssemblyOptions,
 ): PlannedQuestion[] | null {
   const random = seededRandom(options.seed);
-  const candidates = groups.flatMap((group) => shuffle(group, random));
+  const preferred: BankQuestion[] = [];
+  const overflow: BankQuestion[] = [];
+  for (const group of groups) {
+    const shuffled = shuffle(group.questions, random);
+    const cap = group.max ?? shuffled.length;
+    preferred.push(...shuffled.slice(0, cap));
+    overflow.push(...shuffled.slice(cap));
+  }
+  const candidates = [...preferred, ...overflow];
   if (candidates.length < options.size) return null;
 
   const picked = candidates.slice(0, options.size);

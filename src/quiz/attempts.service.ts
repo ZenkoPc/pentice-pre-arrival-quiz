@@ -69,7 +69,7 @@ export class AttemptsService {
 
     const versionId = await this.activeVersionId(buildingId);
     const bank = await this.bank(versionId);
-    const plan = assembleQuiz([bank], this.assemblyOptions());
+    const plan = assembleQuiz([{ questions: bank }], this.assemblyOptions());
     if (!plan) {
       throw new ServiceUnavailableException(
         `the question bank has ${bank.length} questions, fewer than the quiz size ${quizConfig.quizSize}`,
@@ -161,7 +161,10 @@ export class AttemptsService {
 
   /**
    * A new attempt after a failed one, below maxAttempts. Never repeats a
-   * question this guest scored 4 on: missed questions first, then unseen ones.
+   * question this guest scored 4 on. Missed questions fill at most half the
+   * quiz, then unseen ones, then the rest of the missed if still short: a
+   * guest who missed everything must not get the same quiz reordered, where
+   * the per-question scores would let them pass by elimination.
    */
   async retake(user: AuthUser, token: string): Promise<AttemptView> {
     const { buildingId } = await this.findOwn(user, token);
@@ -197,7 +200,13 @@ export class AttemptsService {
     const missed = bank.filter((q) => seen.has(q.id) && !mastered.has(q.id));
     const unseen = bank.filter((q) => !seen.has(q.id));
 
-    const plan = assembleQuiz([missed, unseen], this.assemblyOptions());
+    const plan = assembleQuiz(
+      [
+        { questions: missed, max: Math.floor(quizConfig.quizSize / 2) },
+        { questions: unseen },
+      ],
+      this.assemblyOptions(),
+    );
     if (!plan) {
       throw new ConflictException(
         `only ${missed.length + unseen.length} questions are left that you have not answered right; a retake needs ${quizConfig.quizSize}`,
