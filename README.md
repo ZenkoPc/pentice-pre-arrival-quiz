@@ -14,7 +14,7 @@ TODO
 
 ## NOT BUILT
 
-- **Wrong options are not verified as false.** The checks prove that the correct options are backed by a quote from the rules, but nothing proves the wrong ones are actually wrong. That is the job of an LLM judge that answers each question blind and rejects it when its answer differs from the key; it is not built.
+- **Wrong options are not verified as false, and the checks are not semantic.** The checks prove that the quote is in the rules and that the numbers, prices and times of the correct options appear in it, not that an option means what the rules say. For example, a correct option "quiet hours start at 8:00 AM" passes because 8:00 AM is in the quote, and nothing proves the wrong options are actually wrong. That is the job of an LLM judge that answers each question blind and rejects it when its answer differs from the key; it is not built.
 
 ## AI LOG
 

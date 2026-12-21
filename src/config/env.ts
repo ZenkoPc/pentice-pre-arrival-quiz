@@ -12,10 +12,12 @@ const envSchema = z.object({
       'postgres',
       'DATABASE_URL must be a Postgres connection string',
     ),
-  GROQ_API_KEY: z.string().min(1),
-  GROQ_MODEL: z.string().min(1),
-  OPENROUTER_API_KEY: z.string().min(1),
-  OPENROUTER_MODEL: z.string().min(1),
+  // Optional: only sync calls the LLM, so the app boots and the tests run
+  // without them. A sync fails with a clear error when one is missing.
+  GROQ_API_KEY: z.string().min(1).optional(),
+  GROQ_MODEL: z.string().min(1).optional(),
+  OPENROUTER_API_KEY: z.string().min(1).optional(),
+  OPENROUTER_MODEL: z.string().min(1).optional(),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
 });
 

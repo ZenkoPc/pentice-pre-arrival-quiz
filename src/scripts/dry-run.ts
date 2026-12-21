@@ -8,6 +8,7 @@ import {
 import {
   createGroqClient,
   createOpenRouterClient,
+  missingLlmVars,
 } from '../generation/llm/langchain-llm-client.js';
 import { LlmChainService } from '../generation/llm/llm-chain.service.js';
 import { RulesFetcherService } from '../rules/rules-fetcher.service.js';
@@ -20,6 +21,11 @@ import { RulesFetcherService } from '../rules/rules-fetcher.service.js';
 const urls = process.argv.slice(2);
 if (urls.length === 0) {
   console.error('Usage: npm run dry-run -- <rules URL> [<rules URL> ...]');
+  process.exit(1);
+}
+const missing = missingLlmVars(env);
+if (missing.length > 0) {
+  console.error(`The dry run needs ${missing.join(', ')}.`);
   process.exit(1);
 }
 

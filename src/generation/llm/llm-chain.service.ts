@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { redactProviderIds } from '../../domain/redact.js';
 import {
   PRIMARY_LLM,
   SECONDARY_LLM,
@@ -116,9 +117,10 @@ function statusOf(error: Error): number | null {
 }
 
 function describeError(error: unknown): string {
-  if (!(error instanceof Error)) return String(error).slice(0, 300);
+  if (!(error instanceof Error))
+    return redactProviderIds(String(error)).slice(0, 300);
   const status = statusOf(error);
   const prefix =
     status === null ? error.name : `${error.name} (HTTP ${status})`;
-  return `${prefix}: ${error.message}`.slice(0, 300);
+  return redactProviderIds(`${prefix}: ${error.message}`).slice(0, 300);
 }

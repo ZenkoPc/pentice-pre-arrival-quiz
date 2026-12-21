@@ -24,3 +24,5 @@ export interface LlmClient {
 
 export const PRIMARY_LLM = Symbol('PRIMARY_LLM');
 export const SECONDARY_LLM = Symbol('SECONDARY_LLM');
+/** The LLM env variables that are not set (an empty list when sync can run). */
+export const MISSING_LLM_VARS = Symbol('MISSING_LLM_VARS');

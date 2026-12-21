@@ -21,6 +21,8 @@ export interface GenerationSettings {
   sectionConcurrency: number;
   /** Timeout for fetching a building's house rules, in ms. */
   fetchTimeoutMs: number;
+  /** A version still `generating` after this long can be claimed again (crash, restart). */
+  staleClaimMinutes: number;
 }
 
 export interface QuizConfig {
@@ -48,6 +50,7 @@ const rangesSchema = z.object({
     maxRegenerations: z.number().int().min(0),
     sectionConcurrency: z.number().int().min(1),
     fetchTimeoutMs: z.number().int().positive(),
+    staleClaimMinutes: z.number().int().positive(),
   }),
 });
 
@@ -84,5 +87,6 @@ export const quizConfig: QuizConfig = checkRanges({
     maxRegenerations: 2,
     sectionConcurrency: 1,
     fetchTimeoutMs: 10000,
+    staleClaimMinutes: 10,
   },
 });

@@ -13,6 +13,11 @@ export interface Section {
   hash: string;
 }
 
+/** sha256 of the whole Markdown: the identity of a rules version. */
+export function contentHash(markdown: string): string {
+  return createHash('sha256').update(markdown).digest('hex');
+}
+
 // Linear on purpose: spaces and `\S` can't overlap, so there is no
 // backtracking on a crafted line. Trailing spaces are trimmed in code.
 const SECTION_HEADING = /^## +(\S.*)$/;
