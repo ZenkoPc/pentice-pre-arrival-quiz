@@ -23,6 +23,8 @@ export interface GenerationSettings {
   fetchTimeoutMs: number;
   /** A version still `generating` after this long can be claimed again (crash, restart). */
   staleClaimMinutes: number;
+  /** Largest rules file a fetch accepts, in bytes; it is stored and sent to the LLM. */
+  maxRulesBytes: number;
 }
 
 export interface QuizConfig {
@@ -51,6 +53,7 @@ const rangesSchema = z.object({
     sectionConcurrency: z.number().int().min(1),
     fetchTimeoutMs: z.number().int().positive(),
     staleClaimMinutes: z.number().int().positive(),
+    maxRulesBytes: z.number().int().positive(),
   }),
 });
 
@@ -88,5 +91,6 @@ export const quizConfig: QuizConfig = checkRanges({
     sectionConcurrency: 1,
     fetchTimeoutMs: 10000,
     staleClaimMinutes: 10,
+    maxRulesBytes: 256 * 1024,
   },
 });
