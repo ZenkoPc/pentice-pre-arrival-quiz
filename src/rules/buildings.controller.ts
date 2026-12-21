@@ -11,6 +11,7 @@ import {
   StandardSchemaValidationPipe,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { Roles } from '../auth/roles.js';
 import {
   createBuildingSchema,
   updateBuildingSchema,
@@ -20,6 +21,7 @@ import {
 import { BuildingsService, type BuildingView } from './buildings.service.js';
 import { SyncService, type SyncResult } from './sync.service.js';
 
+@Roles('staff')
 @Controller('v1/buildings')
 export class BuildingsController {
   constructor(

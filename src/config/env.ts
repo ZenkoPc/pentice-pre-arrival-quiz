@@ -19,6 +19,9 @@ const envSchema = z.object({
   OPENROUTER_API_KEY: z.string().min(1).optional(),
   OPENROUTER_MODEL: z.string().min(1).optional(),
   LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
+  // Signs and verifies the API's JWTs (HS256). Required: without it the
+  // server cannot authenticate anyone.
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
 });
 
 export type Env = z.infer<typeof envSchema>;

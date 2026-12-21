@@ -65,6 +65,14 @@ function checkRanges(config: QuizConfig): QuizConfig {
   return config;
 }
 
+/**
+ * Valid questions a version needs to publish: enough for a first attempt and
+ * every retake without repeating a question the guest answered right.
+ */
+export function bankMinimum(config: QuizConfig): number {
+  return config.quizSize * config.maxAttempts;
+}
+
 export const quizConfig: QuizConfig = checkRanges({
   passThreshold: 0.75,
   quizSize: 6,

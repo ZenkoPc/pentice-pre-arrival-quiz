@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { env } from '../config/env.js';
-import { quizConfig } from '../config/quiz.config.js';
+import { bankMinimum, quizConfig } from '../config/quiz.config.js';
 import {
   GenerationService,
   type BankResult,
@@ -41,7 +41,7 @@ const chain = new LlmChainService(
 const generation = new GenerationService(chain, {
   maxRegenerations: settings.maxRegenerations,
   sectionConcurrency: settings.sectionConcurrency,
-  minQuestions: quizConfig.quizSize,
+  minQuestions: bankMinimum(quizConfig),
 });
 const fetcher = new RulesFetcherService();
 
@@ -97,7 +97,7 @@ function printBank(bank: BankResult, elapsedMs: number): void {
   );
   console.log(
     bank.ok
-      ? `Would publish: ${bank.questions.length} >= quiz size ${quizConfig.quizSize}`
+      ? `Would publish: ${bank.questions.length} >= bank minimum ${bankMinimum(quizConfig)} (quiz size x max attempts)`
       : `Would fail: ${bank.failureReason}`,
   );
 }

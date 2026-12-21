@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { env } from '../config/env.js';
-import { quizConfig } from '../config/quiz.config.js';
+import { bankMinimum, quizConfig } from '../config/quiz.config.js';
 import { GENERATION_LIMITS, GenerationService } from './generation.service.js';
 import {
   createGroqClient,
@@ -31,7 +31,7 @@ import {
       useValue: {
         maxRegenerations: quizConfig.generation.maxRegenerations,
         sectionConcurrency: quizConfig.generation.sectionConcurrency,
-        minQuestions: quizConfig.quizSize,
+        minQuestions: bankMinimum(quizConfig),
       },
     },
     LlmChainService,

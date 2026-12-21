@@ -23,7 +23,8 @@
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "dry-run": "nest build && node dist/scripts/dry-run.js"
+    "dry-run": "nest build && node dist/scripts/dry-run.js",
+    "token:dev": "nest build && node dist/scripts/dev-token.js"
   },
   "dependencies": {
     "@langchain/core": "^1.5.6",

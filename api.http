@@ -1,0 +1,90 @@
+# Pentice pre-arrival quiz: the whole flow, for the VS Code REST Client or the
+# JetBrains HTTP client. Start the server first (npm run start:dev), then mint
+# tokens and paste them below:
+#   npm run token:dev -- staff
+#   npm run token:dev -- guest guest-123
+
+@baseUrl = http://localhost:3000
+@staffToken = paste-the-staff-token-here
+@guestToken = paste-the-guest-token-here
+
+### 1. Staff registers a building (201)
+# @name createBuilding
+POST {{baseUrl}}/v1/buildings
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{
+  "name": "Harbor Lofts",
+  "rulesUrl": "https://gist.githubusercontent.com/ZenkoPc/fda65b697ed934650a3ff99976dbea4c/raw/house-rules-harbor-lofts.md"
+}
+
+###
+@buildingId = {{createBuilding.response.body.id}}
+
+### 2. Change the rules URL (200). It does not start a sync.
+PATCH {{baseUrl}}/v1/buildings/{{buildingId}}
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{
+  "rulesUrl": "https://gist.githubusercontent.com/ZenkoPc/fda65b697ed934650a3ff99976dbea4c/raw/house-rules-harbor-lofts.md"
+}
+
+### 3. Sync: 202 while it generates in the background (1-2 minutes on the free
+### tier), 200 "unchanged" when the rules match the active version.
+POST {{baseUrl}}/v1/buildings/{{buildingId}}/sync
+Authorization: Bearer {{staffToken}}
+
+### 4. Poll until activeVersion is set. latestVersion shows "generating", or
+### "failed" with failureReason.
+GET {{baseUrl}}/v1/buildings/{{buildingId}}
+Authorization: Bearer {{staffToken}}
+
+### 5. The guest gets an attempt (201). Calling again while it is pending
+### returns the same attempt and quiz (200); after submit it is 409.
+# @name attempt
+POST {{baseUrl}}/v1/attempts
+Authorization: Bearer {{guestToken}}
+Content-Type: application/json
+
+{
+  "buildingId": {{buildingId}}
+}
+
+###
+@token = {{attempt.response.body.token}}
+
+### 6. Reload: the same frozen quiz, without the answer key.
+GET {{baseUrl}}/v1/attempts/{{token}}
+Authorization: Bearer {{guestToken}}
+
+### 7. Submit (201 with the result; a second submit is 409). Option indices are
+### 0-3; at most 1 on a single-answer question; a position left out scores 0.
+POST {{baseUrl}}/v1/attempts/{{token}}/submission
+Authorization: Bearer {{guestToken}}
+Content-Type: application/json
+
+{
+  "answers": [
+    { "position": 1, "selected": [0] },
+    { "position": 2, "selected": [1] },
+    { "position": 3, "selected": [0, 2] },
+    { "position": 4, "selected": [2] },
+    { "position": 5, "selected": [3] },
+    { "position": 6, "selected": [1] }
+  ]
+}
+
+### 8. Retake after a failed attempt (201 with the new attempt). 409 if the
+### attempt passed, is still pending, or the 3 attempts are used.
+POST {{baseUrl}}/v1/attempts/{{token}}/retakes
+Authorization: Bearer {{guestToken}}
+
+### 9. Front desk (staff): each guest's latest attempt, score, passed, missed categories.
+GET {{baseUrl}}/v1/front-desk/attempts?buildingId={{buildingId}}
+Authorization: Bearer {{staffToken}}
+
+### 10. Most missed (staff): first attempts only; add includeRetakes=true for all.
+GET {{baseUrl}}/v1/ops/most-missed?buildingId={{buildingId}}&includeRetakes=false
+Authorization: Bearer {{staffToken}}

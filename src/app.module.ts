@@ -1,13 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { DbModule } from './db/db.module.js';
-import { GenerationModule } from './generation/generation.module.js';
+import { OpsModule } from './ops/ops.module.js';
+import { QuizModule } from './quiz/quiz.module.js';
 import { RulesModule } from './rules/rules.module.js';
 
 @Module({
-  imports: [DbModule, RulesModule, GenerationModule],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [DbModule, AuthModule, RulesModule, QuizModule, OpsModule],
 })
 export class AppModule {}
