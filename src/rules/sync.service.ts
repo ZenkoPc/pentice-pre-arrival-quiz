@@ -21,8 +21,12 @@ import { RulesFetcherService } from './rules-fetcher.service.js';
 
 export interface SyncResult {
   versionId: number;
-  /** `unchanged` when the rules match the active version; nothing is generated then. */
-  status: VersionStatus | 'unchanged';
+  /**
+   * `unchanged`: the rules match the active version. `reactivated`: they match
+   * an older published version, which is active again. Nothing is generated
+   * in either case.
+   */
+  status: VersionStatus | 'unchanged' | 'reactivated';
 }
 
 /** This run's ownership of a version: valid while claimed_at is unchanged. */
@@ -74,7 +78,8 @@ export class SyncService {
 
     const claim = await this.claim(building.id, hash, markdown);
     if (!claim) {
-      // Another sync owns this content (generating, or already published).
+      // Another sync owns this content (generating), or it was published
+      // before and is no longer active: the rules went back to it (A -> B -> A).
       const existing = await this.prisma.rulesetVersion.findUniqueOrThrow({
         where: {
           buildingId_contentHash: {
@@ -84,11 +89,43 @@ export class SyncService {
         },
         select: { id: true, status: true },
       });
+      if (
+        existing.status === 'published' &&
+        (await this.reactivate(building.id, existing.id))
+      ) {
+        return { versionId: existing.id, status: 'reactivated' };
+      }
       return { versionId: existing.id, status: existing.status };
     }
 
     this.track(this.generate(building.id, claim, markdown));
     return { versionId: claim.id, status: 'generating' };
+  }
+
+  /**
+   * Makes a published version active again: its claimed_at moves to now(), so
+   * the same compare-and-set as publish lets it replace the active version, and
+   * a generation claimed earlier can no longer win over it.
+   */
+  private async reactivate(
+    buildingId: number,
+    versionId: number,
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ claimed_at: Date }[]>`
+        UPDATE ruleset_versions SET claimed_at = date_trunc('milliseconds', now())
+        WHERE id = ${versionId} AND status = 'published'
+        RETURNING claimed_at`;
+      const row = rows[0];
+      if (!row) return false;
+      const moved = await tx.$executeRaw`
+        UPDATE buildings SET active_version_id = ${versionId}
+        WHERE id = ${buildingId}
+          AND (active_version_id IS NULL
+               OR (SELECT claimed_at FROM ruleset_versions WHERE id = buildings.active_version_id)
+                  < ${row.claimed_at})`;
+      return moved > 0;
+    });
   }
 
   /** Resolves when every generation this instance started has finished. */

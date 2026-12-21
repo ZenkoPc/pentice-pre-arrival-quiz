@@ -1,7 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { VersionStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../db/prisma.service.js';
-import type { CreateBuildingInput } from './buildings.schemas.js';
+import type {
+  CreateBuildingInput,
+  UpdateBuildingInput,
+} from './buildings.schemas.js';
 
 export interface BuildingView {
   id: number;
@@ -32,6 +35,16 @@ export class BuildingsService {
   async create(input: CreateBuildingInput): Promise<BuildingView> {
     const building = await this.prisma.building.create({ data: input });
     return this.get(building.id);
+  }
+
+  /** Updates the rules URL. Does not start a sync. */
+  async update(id: number, input: UpdateBuildingInput): Promise<BuildingView> {
+    const { count } = await this.prisma.building.updateMany({
+      where: { id },
+      data: { rulesUrl: input.rulesUrl },
+    });
+    if (count === 0) throw new NotFoundException(`building ${id} not found`);
+    return this.get(id);
   }
 
   async get(id: number): Promise<BuildingView> {

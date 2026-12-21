@@ -5,6 +5,7 @@ import {
   HttpStatus,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Res,
   StandardSchemaValidationPipe,
@@ -12,7 +13,9 @@ import {
 import type { Response } from 'express';
 import {
   createBuildingSchema,
+  updateBuildingSchema,
   type CreateBuildingInput,
+  type UpdateBuildingInput,
 } from './buildings.schemas.js';
 import { BuildingsService, type BuildingView } from './buildings.service.js';
 import { SyncService, type SyncResult } from './sync.service.js';
@@ -40,16 +43,29 @@ export class BuildingsController {
     return this.buildings.get(id);
   }
 
-  /** 202 while a version generates in the background; 200 when the rules are unchanged. */
+  /** Changes the rules URL only; the next sync reads the new URL. */
+  @Patch(':id')
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body({
+      schema: updateBuildingSchema,
+      pipes: [StandardSchemaValidationPipe],
+    })
+    body: UpdateBuildingInput,
+  ): Promise<BuildingView> {
+    return this.buildings.update(id, body);
+  }
+
+  /** 202 while a version generates in the background; 200 when nothing needs generating. */
   @Post(':id/sync')
   async startSync(
     @Param('id', ParseIntPipe) id: number,
     @Res({ passthrough: true }) res: Response,
   ): Promise<SyncResult> {
     const result = await this.sync.startSync(id);
-    res.status(
-      result.status === 'unchanged' ? HttpStatus.OK : HttpStatus.ACCEPTED,
-    );
+    const generating =
+      result.status !== 'unchanged' && result.status !== 'reactivated';
+    res.status(generating ? HttpStatus.ACCEPTED : HttpStatus.OK);
     return result;
   }
 }

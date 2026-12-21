@@ -151,6 +151,38 @@ describe('SyncService (Postgres, fake LLM)', () => {
     expect(stored.activeVersionId).toBe(first.versionId);
   });
 
+  it('reactivates the published version when the rules go back to it (A -> B -> A)', async () => {
+    const building = await createBuilding();
+    const { sync, groq, fetcher } = buildSync([validReply, validReply]);
+    const contentA = parkingOnly;
+    const contentB = `${parkingOnly}- Bicycles go in the rack by the garage entrance.\n`;
+
+    const a = await sync.startSync(building.id);
+    await sync.waitForBackground();
+    fetcher.markdown = contentB;
+    const b = await sync.startSync(building.id);
+    await sync.waitForBackground();
+    expect(
+      (await prisma.building.findUniqueOrThrow({ where: { id: building.id } }))
+        .activeVersionId,
+    ).toBe(b.versionId);
+
+    fetcher.markdown = contentA;
+    const back = await sync.startSync(building.id);
+
+    expect(back).toEqual({ versionId: a.versionId, status: 'reactivated' });
+    const stored = await prisma.building.findUniqueOrThrow({
+      where: { id: building.id },
+    });
+    expect(stored.activeVersionId).toBe(a.versionId);
+    expect(groq.calls).toBe(2);
+    expect(await prisma.rulesetVersion.count()).toBe(2);
+    expect(await sync.startSync(building.id)).toEqual({
+      versionId: a.versionId,
+      status: 'unchanged',
+    });
+  });
+
   it('takes over a version stuck in generating for more than 10 minutes', async () => {
     const building = await createBuilding();
     const stuck = await prisma.rulesetVersion.create({
