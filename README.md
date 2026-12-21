@@ -58,22 +58,41 @@ What comes next, most valuable first, and why:
 
 ## AI LOG
 
-**What the AI did.** Claude Code in VS Code, running Claude Opus 5.5, wrote the code, tests, migrations and docs in stages from the brief, the author's design notes and a plan the author reviewed before each stage. The author approved every plan and stage, set the time boxes, ran the real server and corrected course. Every exchange is logged, append-only, in `.chat-history/log.md`, and each stage is a commit.
+**What the AI did.** Two Claude Code sessions, both running Claude Opus 5.5:
+
+- **The builder**, in VS Code in this repo, wrote the code, tests, migrations and docs in stages, from the brief, the author's design notes and a plan the author reviewed before each stage. Every exchange with it is logged, append-only, in `.chat-history/log.md`, and each stage is a commit.
+- **The reviewer**, a separate session outside this repo, was the author's design partner and reviewer. It discussed the design with the author the evening before the build, prepared the scaffold, `CLAUDE.md`, `docker-compose.yml` and the README headings, published the two rules files as a Gist, and reviewed each stage's plan and diff.
+
+The author approved every plan and stage, set the time boxes, passed on or turned down the reviewer's findings, and ran the real server.
 
 **Tools and models.** Claude Code's shell, file and search tools, with the Prisma CLI, docker compose, npm, Vitest, oxlint and Prettier. Context7 (MCP) to check current library docs before use (Vitest coverage options, LangChain structured output and retries), plus reading the installed sources where docs were thin (LangChain's `includeRaw` parse fallback, Nest's `StandardSchemaValidationPipe`, error wrapping in the provider SDKs). At runtime the app uses Groq `openai/gpt-oss-120b`, with OpenRouter `z-ai/glm-5.3:free` as the fallback, for generation only.
 
-**Corrections by the author.**
+**The author's own calls.**
 
-1. **An applied migration was edited.** To fix a trigger error code (SQLSTATE 23001 surfaced as "Foreign key constraint violated" through the Prisma adapter), the AI edited a migration that had already been applied and patched the dev database by hand. The author ruled that an applied migration is never edited, fixes go forward in a new migration, and had the database reset so the migrations replay cleanly.
-2. **The "select all 4" claim.** The AI's scoring plan said selecting all 4 options scores 0 under `penalized`. The author corrected it: 0 only on a 2-correct question; with 3 correct it scores 8/3. Both cases are tested.
-3. **The blocking sync.** The design draft had `POST /buildings/:id/sync` run the whole sync in the request. After the dry run measured 1-2 minutes per building on the free tier, the author required a 202 with the version id and generation in the background.
-4. **The lease.** The design listed reclaiming a version stuck in `generating` after a crash as not built. The author required it in the claim statement itself: `ON CONFLICT ... DO UPDATE ... WHERE status = 'failed' OR (status = 'generating' AND claimed_at < now() - 10 minutes)`.
-5. **The A → B → A bug.** The author found that rules reverting to an older published version answered 202 "published" while B stayed active. The fix bumps that version's `claimed_at` and moves the active pointer with the same compare-and-set, with an integration test that fails without it.
-6. **"Emits an event" is not claimed.** The docs describe only what is built: a failed sync leaves a failed version with its reason and every try in `llm_calls`; alerts are planned in NOT BUILT.
-7. **The retake cap, from the real run.** The first retake rule put missed questions first. In a real run, a guest who missed all 6 got the same 6 reordered and, with per-question scores shown, could pass by elimination. The author capped missed questions at half the quiz, then unseen ones, then the remaining missed. Earlier, the author had also rejected the AI's proposal to top up a short retake with questions already answered right, and set the bank minimum to `quizSize × maxAttempts` instead.
-8. **The reviewing AI's DNS-rebinding call.** A reviewing AI said the SSRF fix was still open to DNS rebinding. The author checked and kept the fix: the check runs in the socket's own DNS lookup, so the address checked is the address connected to.
+- **Production questions during the design:** what if the URL or its content changes, what if 10 guests ask for a quiz at once, and what if 10 sync events arrive at once. They led to a question bank per rules version that guests never wait on, the single claim statement and the compare-and-set publish.
+- **Postgres from the start** instead of SQLite, which would only have been a PoC.
+- **Auth scoped to verifying JWTs** from an account system that already exists, with no users table.
+- **A PATCH for the rules URL,** so a URL change can be demonstrated, not only a content change.
+- **The way of working:** every stage planned, reviewed and committed on its own, with a time box; `.env` never read by any AI; the full flow run on the real server before calling it done.
 
-Smaller corrections: smoking moved to high risk (rule: money or the stay is at stake); sections dropped to one at a time when the dry run hit many 429s, a rule the author had set in advance (the AI also raised the retry wait to 10 seconds, since Groq asked to wait 2-12 s); `exp` became a required claim; HOW TO RUN gained the Node version, and `api.http` reads its tokens from `.env`.
+**Corrections, and who found each.**
+
+1. **An applied migration was edited.** To fix a trigger error code (SQLSTATE 23001 surfaced as "Foreign key constraint violated" through the Prisma adapter), the builder edited a migration that had already been applied and patched the dev database by hand. It disclosed this in its own log, and the reviewer flagged it. The author ruled that an applied migration is never edited and fixes go forward in a new migration, and had the database reset so the migrations replay cleanly.
+2. **The "select all 4" claim.** Found by the reviewer. The builder's scoring plan said selecting all 4 options scores 0 under `penalized`; that holds only on a 2-correct question, and with 3 correct it scores 8/3. Both cases are tested.
+3. **The blocking sync.** Found by the reviewer after the dry run measured 1-2 minutes per building on the free tier. The design draft ran the whole sync inside the request; the author required a 202 with the version id and generation in the background.
+4. **The lease.** Found by the reviewer once sync moved to the background, since a restart would then leave a version in `generating` forever. The design had listed it as not built; the author required it in the claim statement itself: `ON CONFLICT ... DO UPDATE ... WHERE status = 'failed' OR (status = 'generating' AND claimed_at < now() - 10 minutes)`.
+5. **The A → B → A bug.** Found by the reviewer in the Stage 4 diff. Rules reverting to an older published version answered 202 "published" while B stayed active. The fix bumps that version's `claimed_at` and moves the active pointer with the same compare-and-set, with an integration test that fails without it.
+6. **"Emits an event" is not claimed.** The author wanted the README to say what a failed sync means, and the reviewer argued against claiming an event that is not built. The docs describe only what is built: a failed sync leaves a failed version with its reason and every try in `llm_calls`; alerts are planned in NOT BUILT.
+7. **The retake cap.** Found by the reviewer in the data of the author's real run. The first retake rule put missed questions first, so a guest who missed all 6 got the same 6 reordered and, with per-question scores shown, could pass by elimination. The author approved capping missed questions at half the quiz, then unseen ones, then the remaining missed. Earlier, also on the reviewer's advice, the author turned down the builder's proposal to top up a short retake with questions already answered right, and set the bank minimum to `quizSize × maxAttempts` instead.
+8. **The reviewer was wrong once.** After reading an unfinished version of the SSRF fix, it said the fix was still open to DNS rebinding. After reading the final code it withdrew the call: the check runs in the socket's own DNS lookup, so the address checked is the address connected to.
+
+**Smaller corrections,** mostly suggested by the reviewer and sent by the author:
+
+- smoking moved to high risk (rule: money or the stay is at stake);
+- sections dropped to one at a time when the dry run hit many 429s, and the builder also raised the retry wait to 10 seconds, since Groq asked to wait 2-12 s;
+- `exp` became a required claim;
+- HOW TO RUN gained the Node version;
+- `api.http` reads its tokens from `.env`.
 
 **Automated security reviews.** The security-guidance plugin for Claude Code reviewed each commit. It found a ReDoS in the section-heading regex (fixed with a linear pattern; the old one took 239 ms on one crafted line and grew quadratically), SSRF in the rules fetch (fixed: private and reserved addresses refused inside the socket's DNS lookup, IP literals checked, at most 3 redirects, each re-checked) and an unbounded fetch body (fixed: a 256 KB cap, by Content-Length and while streaming). It also flagged the building routes as unauthenticated before Stage 5; the author scheduled that for Stage 5, and they are now staff-only.
 
@@ -81,4 +100,15 @@ Smaller corrections: smoking moved to high risk (rule: money or the stay is at s
 
 ## TIME SPENT
 
-TODO
+About **4 h 50 min of build**, plus about **2 h of design and setup**. The times come from `.chat-history/log.md`, the commits and the two sessions' timestamps, in COT (UTC-5). A 3-hour break mid-afternoon is not counted.
+
+| Block | When | Time |
+|---|---|---|
+| Reading the brief, design discussion | Sat Dec 19, evening | ~1 h 30 min |
+| Setup: Gist, model choice, repo, `CLAUDE.md`, docker compose | Sun Dec 20, 13:20-13:54 | ~35 min |
+| Stage 1, data model, plus installing packages and planning the stages | 13:54-15:16 | ~1 h 20 min |
+| Stages 2-5 (scoring, generation and validation, sync, attempts, auth and ops) and the fixes from each review | 18:14-20:42 | ~2 h 30 min |
+| Running the full flow on the real server, verification | 20:42-21:10 | ~30 min |
+| Docs and the retake cap | 21:10-21:40 | ~30 min |
+
+That is about 50 minutes over the ~4 h guide for the build. Most of it went into reviews and verification, which found real bugs: the A → B → A reactivation, the sync that blocked the request, and the retake that repeated the same quiz. None of it went into the nice-to-haves.
