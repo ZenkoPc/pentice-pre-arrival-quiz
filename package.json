@@ -22,7 +22,8 @@
     "test:int": "vitest run --config ./vitest.config.int.ts",
     "postinstall": "prisma generate",
     "db:migrate": "prisma migrate deploy",
-    "db:migrate:dev": "prisma migrate dev"
+    "db:migrate:dev": "prisma migrate dev",
+    "dry-run": "nest build && node dist/scripts/dry-run.js"
   },
   "dependencies": {
     "@langchain/core": "^1.5.6",

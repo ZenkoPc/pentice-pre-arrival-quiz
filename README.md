@@ -14,7 +14,7 @@ TODO
 
 ## NOT BUILT
 
-TODO
+- **Wrong options are not verified as false.** The checks prove that the correct options are backed by a quote from the rules, but nothing proves the wrong ones are actually wrong. That is the job of an LLM judge that answers each question blind and rejects it when its answer differs from the key; it is not built.
 
 ## AI LOG
 

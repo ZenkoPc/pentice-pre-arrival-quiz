@@ -1,13 +1,27 @@
 import { z } from 'zod';
 import type { Category, MultiPolicy } from '../generated/prisma/enums.js';
+import { env } from './env.js';
 
 // Every tunable quiz rule lives in this one file. Category and MultiPolicy are
 // type-only imports from the Prisma schema, so the schema stays the single list
 // of categories and policies, and a category missing below fails to compile.
-// LLM timeouts join this file in the generation stage.
+// The LLM timeout comes from env (LLM_TIMEOUT_MS) so it can change per deploy.
 
 /** How much a category matters. 3 (high) = money or the stay is at stake. */
 export type Risk = 1 | 2 | 3;
+
+export interface GenerationSettings {
+  /** Timeout for each LLM call, in ms (env LLM_TIMEOUT_MS). */
+  llmTimeoutMs: number;
+  /** Wait before the one retry of a transient Groq failure, in ms. */
+  retryBackoffMs: number;
+  /** Extra calls for a section whose reply gave 0 accepted questions. */
+  maxRegenerations: number;
+  /** Sections generated at the same time, to respect free-tier rate limits. */
+  sectionConcurrency: number;
+  /** Timeout for fetching a building's house rules, in ms. */
+  fetchTimeoutMs: number;
+}
 
 export interface QuizConfig {
   /** Share of the maximum score needed to pass, in (0, 1]. */
@@ -20,6 +34,7 @@ export interface QuizConfig {
   multiAnswerPolicy: MultiPolicy;
   /** Higher risk questions go later in the quiz, where they weigh more. */
   categoryRisk: Record<Category, Risk>;
+  generation: GenerationSettings;
 }
 
 // TypeScript checks the shape; zod checks the ranges a type can't express.
@@ -27,6 +42,13 @@ const rangesSchema = z.object({
   passThreshold: z.number().gt(0).lte(1),
   quizSize: z.number().int().min(5).max(8),
   maxAttempts: z.number().int().min(1),
+  generation: z.object({
+    llmTimeoutMs: z.number().int().positive(),
+    retryBackoffMs: z.number().int().min(0),
+    maxRegenerations: z.number().int().min(0),
+    sectionConcurrency: z.number().int().min(1),
+    fetchTimeoutMs: z.number().int().positive(),
+  }),
 });
 
 function checkRanges(config: QuizConfig): QuizConfig {
@@ -53,5 +75,14 @@ export const quizConfig: QuizConfig = checkRanges({
     emergencies: 2,
     trash: 1,
     amenities: 1,
+  },
+  generation: {
+    llmTimeoutMs: env.LLM_TIMEOUT_MS,
+    // Groq free tier: 8,000 tokens a minute, about 1,500 per section call;
+    // its 429 asks to wait 2-12 s, so the one retry waits 10 s, one call at a time.
+    retryBackoffMs: 10000,
+    maxRegenerations: 2,
+    sectionConcurrency: 1,
+    fetchTimeoutMs: 10000,
   },
 });

@@ -1,0 +1,36 @@
+import { Module } from '@nestjs/common';
+import { env } from '../config/env.js';
+import { quizConfig } from '../config/quiz.config.js';
+import { GENERATION_LIMITS, GenerationService } from './generation.service.js';
+import {
+  createGroqClient,
+  createOpenRouterClient,
+} from './llm/langchain-llm-client.js';
+import { CHAIN_SETTINGS, LlmChainService } from './llm/llm-chain.service.js';
+import { PRIMARY_LLM, SECONDARY_LLM } from './llm/llm-client.js';
+
+@Module({
+  providers: [
+    { provide: PRIMARY_LLM, useFactory: () => createGroqClient(env) },
+    { provide: SECONDARY_LLM, useFactory: () => createOpenRouterClient(env) },
+    {
+      provide: CHAIN_SETTINGS,
+      useValue: {
+        timeoutMs: quizConfig.generation.llmTimeoutMs,
+        retryBackoffMs: quizConfig.generation.retryBackoffMs,
+      },
+    },
+    {
+      provide: GENERATION_LIMITS,
+      useValue: {
+        maxRegenerations: quizConfig.generation.maxRegenerations,
+        sectionConcurrency: quizConfig.generation.sectionConcurrency,
+        minQuestions: quizConfig.quizSize,
+      },
+    },
+    LlmChainService,
+    GenerationService,
+  ],
+  exports: [GenerationService],
+})
+export class GenerationModule {}

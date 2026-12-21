@@ -12,6 +12,11 @@ const envSchema = z.object({
       'postgres',
       'DATABASE_URL must be a Postgres connection string',
     ),
+  GROQ_API_KEY: z.string().min(1),
+  GROQ_MODEL: z.string().min(1),
+  OPENROUTER_API_KEY: z.string().min(1),
+  OPENROUTER_MODEL: z.string().min(1),
+  LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(20000),
 });
 
 export type Env = z.infer<typeof envSchema>;
