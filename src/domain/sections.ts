@@ -13,7 +13,9 @@ export interface Section {
   hash: string;
 }
 
-const SECTION_HEADING = /^## +(.+?)\s*$/;
+// Linear on purpose: spaces and `\S` can't overlap, so there is no
+// backtracking on a crafted line. Trailing spaces are trimmed in code.
+const SECTION_HEADING = /^## +(\S.*)$/;
 
 /**
  * One section per `## ` heading. A `###` heading stays inside its section,
@@ -43,7 +45,7 @@ export function splitSections(markdown: string): Section[] {
     const match = SECTION_HEADING.exec(line);
     if (match) {
       close();
-      heading = match[1];
+      heading = match[1].trimEnd();
       lines = [];
     } else {
       lines.push(line);
