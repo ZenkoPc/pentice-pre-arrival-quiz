@@ -17,6 +17,7 @@ import {
   type LlmCallRecord,
 } from '../generation/generation.service.js';
 import { MISSING_LLM_VARS } from '../generation/llm/llm-client.js';
+import { StayUpdatesService } from '../stays/stay-updates.service.js';
 import { RulesFetcherService } from './rules-fetcher.service.js';
 
 export interface SyncResult {
@@ -50,6 +51,7 @@ export class SyncService {
     private readonly prisma: PrismaService,
     private readonly fetcher: RulesFetcherService,
     private readonly generation: GenerationService,
+    private readonly stayUpdates: StayUpdatesService,
     @Inject(MISSING_LLM_VARS) private readonly missingLlmVars: string[],
   ) {}
 
@@ -93,6 +95,7 @@ export class SyncService {
         existing.status === 'published' &&
         (await this.reactivate(building.id, existing.id))
       ) {
+        this.track(this.stayUpdates.notifyStays(building.id));
         return { versionId: existing.id, status: 'reactivated' };
       }
       return { versionId: existing.id, status: existing.status };
@@ -128,9 +131,10 @@ export class SyncService {
     });
   }
 
-  /** Resolves when every generation this instance started has finished. */
+  /** Resolves when every background job this instance started has finished. */
   async waitForBackground(): Promise<void> {
-    await Promise.all(this.background);
+    // A generation starts the updates job, so wait again for what was added.
+    while (this.background.size > 0) await Promise.all(this.background);
   }
 
   private async fetchOrLastStored(
@@ -272,7 +276,9 @@ export class SyncService {
       this.logger.log(
         `version ${claim.id} published, but a newer version is already active`,
       );
+      return;
     }
+    this.track(this.stayUpdates.notifyStays(buildingId));
   }
 
   /** Marks the version failed (if the claim is still ours); the active version stays. */

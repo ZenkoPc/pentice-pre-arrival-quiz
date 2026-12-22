@@ -7,7 +7,9 @@ import { GenerationService } from '../../src/generation/generation.service.js';
 import { LlmChainService } from '../../src/generation/llm/llm-chain.service.js';
 import { RulesFetcherService } from '../../src/rules/rules-fetcher.service.js';
 import { SyncService } from '../../src/rules/sync.service.js';
+import { StayUpdatesService } from '../../src/stays/stay-updates.service.js';
 import { FakeLlmClient, type FakeStep } from '../fakes/fake-llm-client.js';
+import { FakeMessageSender } from '../fakes/fake-message-sender.js';
 import { validMulti, validSingle } from '../fixtures/llm-replies.js';
 import { setupTestDatabase, truncateAll } from './test-db.js';
 
@@ -67,13 +69,15 @@ describe('SyncService (Postgres, fake LLM)', () => {
     });
     const fetcher = new FakeFetcher();
     // The test client points at the test database; PrismaService only adds Nest hooks.
+    const sender = new FakeMessageSender();
     const sync = new SyncService(
       prisma as unknown as PrismaService,
       fetcher,
       generation,
+      new StayUpdatesService(prisma as unknown as PrismaService, sender, 0),
       missingLlmVars,
     );
-    return { sync, groq, fetcher };
+    return { sync, groq, fetcher, sender };
   }
 
   const createBuilding = () =>
@@ -181,6 +185,46 @@ describe('SyncService (Postgres, fake LLM)', () => {
       versionId: a.versionId,
       status: 'unchanged',
     });
+  });
+
+  it('updates current guests after a publish and a revert, and not after a failed sync', async () => {
+    const building = await createBuilding();
+    const { sync, fetcher, sender } = buildSync([
+      validReply,
+      validReply,
+      { parsed: null },
+      { parsed: null },
+      { parsed: null },
+    ]);
+    const runSync = async (markdown: string) => {
+      fetcher.markdown = markdown;
+      const result = await sync.startSync(building.id);
+      await sync.waitForBackground();
+      return result.versionId;
+    };
+    const a = await runSync(parkingOnly);
+    await prisma.guestStay.create({
+      data: {
+        reservationRef: 'R-1',
+        guestRef: 'guest-1',
+        buildingId: building.id,
+        stayEndsOn: new Date('2099-12-31'),
+        notifiedVersionId: a,
+      },
+    });
+
+    const b = await runSync(`${parkingOnly}- Bicycles go in the rack.\n`);
+    expect(sender.sent).toHaveLength(1);
+    await runSync(`${parkingOnly}- Scooters are not allowed.\n`);
+    expect(sender.sent).toHaveLength(1);
+    await runSync(parkingOnly);
+
+    const sent = await prisma.stayUpdate.findMany({ orderBy: { id: 'asc' } });
+    expect(sent.map((u) => [u.fromVersionId, u.toVersionId])).toEqual([
+      [a, b],
+      [b, a],
+    ]);
+    expect(sender.sent).toHaveLength(2);
   });
 
   it('takes over a version stuck in generating for more than 10 minutes', async () => {

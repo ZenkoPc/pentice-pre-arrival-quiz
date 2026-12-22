@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 export interface GuestMessage {
+  /** The same for every try of one message, so a provider can drop a repeat. */
+  idempotencyKey: string;
   guestRef: string;
   reservationRef: string;
   text: string;

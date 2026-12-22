@@ -48,14 +48,16 @@ What comes next, most valuable first, and why:
 2. **Retry sections lost to an outage.** In the real run, Emergencies was lost (Groq 429 twice, then OpenRouter 429) and the version still published with 22 questions, so that section stays empty until the rules change. The lost sections should be recorded on the version and retried later, with their questions linked into the same version.
 3. **Sync-failure alerts.** Today a failure is only visible through `GET /v1/buildings/:id` and `llm_calls`; nobody is told. An outbox row written in the same transaction that marks the version failed, then a queue consumer that sends the alert, with retry and backoff.
 4. **A job queue.** Generation runs in the background of the API process that received the sync. The claim already keeps it to one generation per content across instances, and a restart is recovered by the 10-minute takeover; a queue would move the work off the API servers and retry it.
-5. **A cron poller.** A rules change is noticed only when someone calls sync. A poller that calls sync for every building is cheap, because sync answers 200 "unchanged" when the hash matches.
-6. **A provisional version that reuses unchanged sections.** Every sync regenerates every section, although the section hashes are already stored. Reusing the questions of unchanged sections would cut LLM calls and keep question ids, and their stats, across versions.
-7. **A repair re-prompt.** A rejected question is discarded. Sending its validation errors back to the model once would recover some of them cheaply.
-8. **Langfuse tracing.** `llm_calls` is minimal observability; traces of prompts and outputs would make prompt changes measurable.
-9. **More generation strategies.** Generation works one rules section at a time; assembly already uses category risk and the guest's past mistakes. Generation could also target the topics most guests miss.
-10. **Server-side answer drafts.** A reload returns the same frozen quiz, but answers selected before submit live only on the client.
-11. **Config in the database with an admin view.** The threshold, quiz size, max attempts, policy and category risk live in `src/config/quiz.config.ts`, so a change needs a deploy. Attempts already freeze what they used, so a live change would be safe.
-12. **A UI.** The API, `api.http` and the two reports cover the flow; the guest quiz page and the staff views are the remaining product surface.
+5. **Automatic retry of failed updates.** A rule-change update whose send fails is marked `failed` with its `failure_reason` and is final, like a failed sync; an update left pending by a crash is sent by the building's next job. Retrying with backoff belongs in the job queue above.
+6. **A cron poller.** A rules change is noticed only when someone calls sync. A poller that calls sync for every building is cheap, because sync answers 200 "unchanged" when the hash matches.
+7. **A provisional version that reuses unchanged sections.** Every sync regenerates every section, although the section hashes are already stored. Reusing the questions of unchanged sections would cut LLM calls and keep question ids, and their stats, across versions.
+8. **A repair re-prompt.** A rejected question is discarded. Sending its validation errors back to the model once would recover some of them cheaply.
+9. **Langfuse tracing.** `llm_calls` is minimal observability; traces of prompts and outputs would make prompt changes measurable.
+10. **More generation strategies.** Generation works one rules section at a time; assembly already uses category risk and the guest's past mistakes. Generation could also target the topics most guests miss.
+11. **Server-side answer drafts.** A reload returns the same frozen quiz, but answers selected before submit live only on the client.
+12. **Config in the database with an admin view.** The threshold, quiz size, max attempts, policy and category risk live in `src/config/quiz.config.ts`, so a change needs a deploy. Attempts already freeze what they used, so a live change would be safe.
+13. **A staff view of updates.** Nice to have: each stay's updates with their status and `failure_reason`, which today are only in the `stay_updates` table and the server log.
+14. **A UI.** The API, `api.http` and the two reports cover the flow; the guest quiz page and the staff views are the remaining product surface.
 
 ## AI LOG
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
-const todayUtc = () => new Date().toISOString().slice(0, 10);
+/** YYYY-MM-DD. A stay has ended when its last day is before this. */
+export const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 export const createStaySchema = z.object({
   /** The booking system's reservation id. */
