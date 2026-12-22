@@ -101,18 +101,30 @@ Content-Type: application/json
   "stayEndsOn": "2099-12-31"
 }
 
-### 12. Change the rules: edit the Gist, or run this PATCH to use other rules.
-### Then repeat 3 (sync) and 4 until it publishes. The update is sent by the stub:
-### look for "SMS stub" in the server log.
+### 12. Week 2: check-out moves to 10:00 AM (high risk) and the gym hours change
+### (low risk). Run this, then repeat 3 (sync) and 4 until it publishes. The guest
+### gets one update, naming only check-in and check-out: look for "SMS stub" in
+### the server log.
 PATCH {{baseUrl}}/v1/buildings/{{buildingId}}
 Authorization: Bearer {{staffToken}}
 Content-Type: application/json
 
 {
-  "rulesUrl": "https://gist.githubusercontent.com/ZenkoPc/fda65b697ed934650a3ff99976dbea4c/raw/house-rules-pine-court.md"
+  "rulesUrl": "https://gist.githubusercontent.com/ZenkoPc/fda65b697ed934650a3ff99976dbea4c/raw/house-rules-harbor-lofts-week2.md"
 }
 
-### 13. The guest sees what changed, before and after, for their current stays
+### 13. Week 3: only the gym hours change. Run this, then repeat 3 (sync) and 4
+### until it publishes. Nothing is sent, unless Amenities lost its questions to an
+### outage in both weeks: its risk is then unknown, and the guest is told.
+PATCH {{baseUrl}}/v1/buildings/{{buildingId}}
+Authorization: Bearer {{staffToken}}
+Content-Type: application/json
+
+{
+  "rulesUrl": "https://gist.githubusercontent.com/ZenkoPc/fda65b697ed934650a3ff99976dbea4c/raw/house-rules-harbor-lofts-week3.md"
+}
+
+### 14. The guest sees what changed, before and after, for their current stays
 ### at the building. 404 if they have none.
 GET {{baseUrl}}/v1/rule-updates?buildingId={{buildingId}}
 Authorization: Bearer {{guestToken}}
