@@ -6,7 +6,6 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../db/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import { MessageSender } from './message-sender.js';
 import type { CreateStayInput } from './stays.schemas.js';
 
 export interface StayView {
@@ -24,23 +23,21 @@ export interface StayView {
 /** Guests who got the pre-arrival message, one stay per reservation. */
 @Injectable()
 export class StaysService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly sender: MessageSender,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Records a stay with the building's active version, then sends the
-   * pre-arrival message. FOR SHARE makes this wait for a publish that is moving
-   * the active version, and makes a publish wait for this: the stay either gets
-   * the new version, or is committed before the publish that will update it.
+   * Records that the booking system sent the pre-arrival message, with the
+   * building's active version. Sends nothing itself. FOR SHARE makes this wait
+   * for a publish that is moving the active version, and makes a publish wait
+   * for this: the stay either gets the new version, or is committed before the
+   * publish that will update it.
    */
   async create(buildingId: number, input: CreateStayInput): Promise<StayView> {
-    const { stay, buildingName } = await this.prisma
+    const stay = await this.prisma
       .$transaction(async (tx) => {
         const [building] = await tx.$queryRaw<
-          { name: string; active_version_id: number | null }[]
-        >`SELECT name, active_version_id FROM buildings WHERE id = ${buildingId} FOR SHARE`;
+          { active_version_id: number | null }[]
+        >`SELECT active_version_id FROM buildings WHERE id = ${buildingId} FOR SHARE`;
         if (!building) {
           throw new NotFoundException(`building ${buildingId} not found`);
         }
@@ -49,7 +46,7 @@ export class StaysService {
             'this building has no published rules yet',
           );
         }
-        const created = await tx.guestStay.create({
+        return tx.guestStay.create({
           data: {
             reservationRef: input.reservationRef,
             guestRef: input.guestRef,
@@ -58,7 +55,6 @@ export class StaysService {
             notifiedVersionId: building.active_version_id,
           },
         });
-        return { stay: created, buildingName: building.name };
       })
       .catch((error: unknown) => {
         if (
@@ -72,11 +68,6 @@ export class StaysService {
         throw error;
       });
 
-    await this.sender.send({
-      guestRef: stay.guestRef,
-      reservationRef: stay.reservationRef,
-      text: `Your stay at ${buildingName} is coming up. Please take the short house-rules quiz before you arrive.`,
-    });
     return {
       id: stay.id,
       reservationRef: stay.reservationRef,

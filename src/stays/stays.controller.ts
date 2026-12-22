@@ -15,7 +15,7 @@ import { StaysService, type StayView } from './stays.service.js';
 export class StaysController {
   constructor(private readonly stays: StaysService) {}
 
-  /** Sends the pre-arrival message for a reservation and records the stay. */
+  /** Records that the pre-arrival message for a reservation was sent. */
   @Post()
   create(
     @Param('id', ParseIntPipe) buildingId: number,

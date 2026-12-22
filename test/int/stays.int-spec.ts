@@ -5,25 +5,11 @@ import {
 } from '@nestjs/common';
 import type { PrismaService } from '../../src/db/prisma.service.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
-import {
-  MessageSender,
-  type GuestMessage,
-} from '../../src/stays/message-sender.js';
 import { StaysService } from '../../src/stays/stays.service.js';
 import { setupTestDatabase, truncateAll } from './test-db.js';
 
-class FakeSender extends MessageSender {
-  sent: GuestMessage[] = [];
-
-  send(message: GuestMessage): Promise<void> {
-    this.sent.push(message);
-    return Promise.resolve();
-  }
-}
-
 describe('StaysService (Postgres)', () => {
   let prisma: PrismaClient;
-  let sender: FakeSender;
   let stays: StaysService;
   let buildingId: number;
 
@@ -33,8 +19,7 @@ describe('StaysService (Postgres)', () => {
 
   beforeEach(async () => {
     await truncateAll(prisma);
-    sender = new FakeSender();
-    stays = new StaysService(prisma as unknown as PrismaService, sender);
+    stays = new StaysService(prisma as unknown as PrismaService);
     const building = await prisma.building.create({
       data: { name: 'Harbor Lofts', rulesUrl: 'https://example.test/rules.md' },
     });
@@ -65,7 +50,7 @@ describe('StaysService (Postgres)', () => {
     stayEndsOn: '2099-12-31',
   });
 
-  it('records a stay on the active version and messages the guest once per reservation', async () => {
+  it('records one stay per reservation, on the active version', async () => {
     await expect(stays.create(999, input('R-1'))).rejects.toBeInstanceOf(
       NotFoundException,
     );
@@ -88,7 +73,6 @@ describe('StaysService (Postgres)', () => {
     await expect(stays.create(buildingId, input('R-1'))).rejects.toBeInstanceOf(
       ConflictException,
     );
-    expect(sender.sent.map((m) => m.reservationRef)).toEqual(['R-1']);
 
     // A returning guest: same guest and building, new reservation.
     await stays.create(buildingId, input('R-2'));
