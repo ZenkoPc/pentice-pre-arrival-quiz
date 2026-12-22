@@ -165,3 +165,9 @@
 - user_prompt: "Commit the readme, with the new AI log paragraph, perfect, I'll test the system now"
 - assistant_response_summary: "Committed README.md with the approved change 1 paragraph in the AI LOG, plus the chat log, on change-1. Not pushed. api.http step 12 still points at the Pine Court rules until the user sends the week 2 and week 3 Gist URLs."
 - files_affected: "none"
+
+---
+- timestamp: "2026-12-22T20:02:08Z"
+- user_prompt: "Found something:\nReal-server test of change-1: week 2, week 3 and the revert to the original all published. Week 2 and the revert behaved as expected. Week 3 sent an update naming Amenities: in versions 2 and 3 the amenities section was lost to 429s (Groq twice, then OpenRouter), so neither version has amenities questions, its risk is unknown, and the unknown-risk rule notified, as designed. Keep the logic. Add this to the AI LOG's \"Found by running it\", and extend NOT BUILT #2 (retry sections lost to an outage): a lost section also makes any rule change in it count as unknown risk, so guests get an update. If NOT BUILT doesn't already say it, add that the retry should honour the provider's \"try again in N s\" instead of a fixed wait. Then commit."
+- assistant_response_summary: "Confirmed in the dev database: versions 2 and 3 have 21 questions and none for amenities; llm_calls shows Groq 429 twice then OpenRouter 429 for that section in both, with Groq asking to wait 18.5 s and 14.5 s on the first try against the fixed 10 s wait; 3 updates sent (check-in, Amenities, check-in). README: added the finding to 'Found by running it' and extended NOT BUILT item 2 with the unknown-risk effect and the provider wait, which was not mentioned before. No code changed. Committed on change-1, not pushed."
+- files_affected: "README.md"
