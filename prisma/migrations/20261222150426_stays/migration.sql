@@ -44,7 +44,7 @@ CREATE INDEX "guest_stays_guest_ref_building_id_idx" ON "guest_stays"("guest_ref
 CREATE INDEX "stay_updates_status_idx" ON "stay_updates"("status");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "stay_updates_stay_id_to_version_id_key" ON "stay_updates"("stay_id", "to_version_id");
+CREATE INDEX "stay_updates_stay_id_idx" ON "stay_updates"("stay_id");
 
 -- AddForeignKey
 ALTER TABLE "guest_stays" ADD CONSTRAINT "guest_stays_building_id_fkey" FOREIGN KEY ("building_id") REFERENCES "buildings"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

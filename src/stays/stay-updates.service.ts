@@ -37,7 +37,8 @@ export const UPDATE_RETRY_BACKOFF_MS = Symbol('UPDATE_RETRY_BACKOFF_MS');
 
 /**
  * Tells guests about rule changes that affect their stay. One job per publish.
- * Everything it writes is idempotent, so rerunning it is always safe.
+ * An update is a guest's move from the version they know to the active one, and
+ * recordUpdate makes each move once, so rerunning the job is always safe.
  */
 @Injectable()
 export class StayUpdatesService {
@@ -94,7 +95,6 @@ export class StayUpdatesService {
         buildingId,
         stayEndsOn: { gte: new Date(todayUtc()) },
         notifiedVersionId: { not: toVersionId },
-        updates: { none: { toVersionId } },
       },
       select: { id: true, notifiedVersionId: true },
       orderBy: { id: 'asc' },
@@ -128,7 +128,10 @@ export class StayUpdatesService {
   }
 
   /**
-   * One short transaction per stay. FOR SHARE holds back a publish until the
+   * One short transaction per stay. The compare-and-set on notified_version_id
+   * is the only guard against duplicates: a rerun or a parallel job finds the
+   * guest already moved. There is no unique key on the version, because rules
+   * can come back to one (A -> B -> A -> B) and each return is news. FOR SHARE holds back a publish until the
    * update is committed, so the job of that publish sees this guest's new
    * version. If the active version already moved on, that job handles the guest.
    */
@@ -152,7 +155,7 @@ export class StayUpdatesService {
         where: { id: stayId, notifiedVersionId: update.fromVersionId },
         data: { notifiedVersionId: update.toVersionId },
       });
-      // A parallel job got here first.
+      // Already moved, by a parallel job.
       if (moved.count === 0) return;
       await tx.stayUpdate.create({ data: { stayId, ...update } });
     });

@@ -202,6 +202,23 @@ describe('StayUpdatesService (Postgres, fake sender)', () => {
     expect(await notifiedVersion(guest.id)).toBe(versionA);
   });
 
+  it('A -> B -> A -> B tells the guest about all three changes', async () => {
+    const guest = await stay('R-1');
+    for (const next of [versionB, versionA, versionB]) {
+      await activate(next);
+      await updates.notifyStays(buildingId);
+    }
+
+    const sent = await prisma.stayUpdate.findMany({ orderBy: { id: 'asc' } });
+    expect(sent.map((u) => [u.fromVersionId, u.toVersionId])).toEqual([
+      [versionA, versionB],
+      [versionB, versionA],
+      [versionA, versionB],
+    ]);
+    expect(sender.sent).toHaveLength(3);
+    expect(await notifiedVersion(guest.id)).toBe(versionB);
+  });
+
   it('a fast A -> B -> A, reverted before the job of B runs, sends nothing', async () => {
     const guest = await stay('R-1');
     await activate(versionB);
@@ -239,6 +256,7 @@ describe('StayUpdatesService (Postgres, fake sender)', () => {
     expect(sender.sent.map((m) => m.reservationRef)).toEqual(['R-1']);
   });
 
+  // No unique key on stay_updates: only the compare-and-set prevents duplicates.
   it('gives one update per guest when the job runs twice, also in parallel', async () => {
     const guests = [];
     for (let i = 0; i < 5; i++) guests.push(await stay(`R-${i}`));

@@ -270,8 +270,10 @@ model StayUpdate {
   fromVersion RulesetVersion @relation("StayUpdateFrom", fields: [fromVersionId], references: [id])
   toVersion   RulesetVersion @relation("StayUpdateTo", fields: [toVersionId], references: [id])
 
-  // Idempotency: a guest is never updated twice about the same version.
-  @@unique([stayId, toVersionId])
+  // No unique key on the version: rules can come back to it (A -> B -> A -> B)
+  // and each return is news. The compare-and-set on guest_stays.notified_version_id,
+  // in the transaction that inserts the update, is what prevents duplicates.
+  @@index([stayId])
   @@index([status])
   @@map("stay_updates")
 }
