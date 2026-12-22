@@ -86,8 +86,8 @@ export function changesAffectingStay(
   for (const change of changes) {
     const union = [
       ...new Set([
-        ...(categories.before[change.key] ?? []),
-        ...(categories.after[change.key] ?? []),
+        ...ownCategories(categories.before, change.key),
+        ...ownCategories(categories.after, change.key),
       ]),
     ].sort((a, b) => risk[b] - risk[a] || a.localeCompare(b));
     const level = sectionRisk(union, risk);
@@ -115,6 +115,17 @@ export function updateMessage(
     for (const label of labels) if (!names.includes(label)) names.push(label);
   }
   return `The house rules at ${buildingName} changed for your stay: ${joinList(names)}. See what changed in your stay updates.`;
+}
+
+/**
+ * Own keys only: a section keyed "constructor" with no questions must read as
+ * "no categories", not as Object.prototype.constructor (spreading it would throw).
+ */
+function ownCategories(
+  map: SectionCategories,
+  key: string,
+): readonly Category[] {
+  return (Object.hasOwn(map, key) ? map[key] : undefined) ?? [];
 }
 
 function joinList(items: readonly string[]): string {

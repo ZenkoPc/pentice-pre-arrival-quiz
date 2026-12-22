@@ -98,6 +98,18 @@ describe('changesAffectingStay', () => {
   });
 });
 
+describe('changesAffectingStay with prototype-named keys', () => {
+  it('reads a "constructor" section with no questions as unknown risk instead of throwing', () => {
+    const changes = [{ key: 'constructor', change: 'edited' as const }];
+
+    expect(
+      changesAffectingStay(changes, { before: {}, after: {} }, risk, 3),
+    ).toEqual([
+      { key: 'constructor', change: 'edited', categories: [], risk: null },
+    ]);
+  });
+});
+
 describe('updateMessage', () => {
   it('names each changed category once, and the heading of a section with unknown risk', () => {
     const message = updateMessage('Harbor Lofts', [
