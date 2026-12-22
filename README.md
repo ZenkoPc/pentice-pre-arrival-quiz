@@ -103,6 +103,8 @@ The author approved every plan and stage, set the time boxes, passed on or turne
 
 **Found by running it.** The first real dry run hit Groq's free-tier limit of 8,000 tokens a minute and showed the model writing non-breaking hyphens ("Wi‑Fi"), which failed the quote check until normalization covered them; a unit test caught a blocklist rule that would have refused every IPv4 address.
 
+**Change 1, updates when the rules change.** The author decided that a change matters by a deterministic risk filter (an LLM filter is in NOT BUILT), that every messaged guest whose stay has not ended is compared with the version they were last told about, that the update only informs, through a guest endpoint, and that the compare-and-set on that version is the only guard against duplicates, instead of the builder's proposal to add `claimed_at` to a unique key. The reviewer found that a crash between saving and sending would lose an update, which led to the delivery status; that a returning guest needs a new stay, so stays are keyed by `reservation_ref`; and that this service should record the pre-arrival message, not send it. The builder found that `waitForBackground` missed jobs started by other jobs, and, with a throwaway probe, that A → B → A → B never announced the second B. The builder switched to Claude Opus 5.6 after the first two commits of this branch; everything before that was Claude Opus 5.5.
+
 ## TIME SPENT
 
 About **4 h 50 min of build**, plus about **2 h of design and setup**. The times come from `.chat-history/log.md`, the commits and the two sessions' timestamps, in COT (UTC-5). A 3-hour break mid-afternoon is not counted.
