@@ -25,6 +25,7 @@ CREATE TABLE "stay_updates" (
     "message" TEXT NOT NULL,
     "status" "stay_update_status" NOT NULL DEFAULT 'pending',
     "sent_at" TIMESTAMPTZ(6),
+    "failure_reason" TEXT,
     "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "stay_updates_pkey" PRIMARY KEY ("id")
@@ -60,11 +61,13 @@ ALTER TABLE "stay_updates" ADD CONSTRAINT "stay_updates_from_version_id_fkey" FO
 -- AddForeignKey
 ALTER TABLE "stay_updates" ADD CONSTRAINT "stay_updates_to_version_id_fkey" FOREIGN KEY ("to_version_id") REFERENCES "ruleset_versions"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
-
 -- Rules Prisma cannot express (same style as the db_rules migration).
 -- Prisma leaves array columns nullable.
 ALTER TABLE "stay_updates"
   ADD CONSTRAINT "stay_updates_categories_not_null" CHECK ("categories" IS NOT NULL),
   -- An update is sent exactly when it has a sent_at.
   ADD CONSTRAINT "stay_updates_sent_at_matches_status"
-    CHECK (("status" = 'sent') = ("sent_at" IS NOT NULL));
+    CHECK (("status" = 'sent') = ("sent_at" IS NOT NULL)),
+  -- A failed update always says why.
+  ADD CONSTRAINT "stay_updates_failure_reason_matches_status"
+    CHECK (("status" = 'failed') = ("failure_reason" IS NOT NULL));

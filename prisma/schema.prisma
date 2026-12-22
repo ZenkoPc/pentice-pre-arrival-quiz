@@ -262,6 +262,8 @@ model StayUpdate {
   message       String
   status        StayUpdateStatus @default(pending)
   sentAt        DateTime?        @map("sent_at") @db.Timestamptz(6)
+  // Set exactly when the status is failed. Failed is final, like a failed version.
+  failureReason String?          @map("failure_reason")
   createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   stay        GuestStay      @relation(fields: [stayId], references: [id])
