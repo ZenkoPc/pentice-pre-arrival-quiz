@@ -74,7 +74,7 @@ Read `AGENTS.md` for this NestJS version (ESM, relative imports end in `.js`, Vi
 ## Development rules
 
 - **Design source of truth:** `docs/design.md`. `docs/` also has the brief PDF and both house-rules files. Ask before deviating from the design.
-- **Modules:** `rules` (buildings, sync, versions), `generation` (LLM chain and validation), `quiz` (attempts, submit, retake), `ops` (front desk view, most missed).
+- **Modules:** `rules` (buildings, sync, versions), `generation` (LLM chain and validation), `quiz` (attempts, submit, retake), `ops` (front desk view, most missed), `stays` (pre-arrival messages, rule-change updates).
 - **Pure logic:** scoring, weights, section split and the validation checks are plain functions in `src/domain/`, with no DI.
 - **Controllers vs. services:** controllers only handle HTTP requests and responses. All logic goes into services, and every piece of data has a type.
 - **REST:** all endpoints follow REST principles and live under `/v1/...`.
