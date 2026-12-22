@@ -146,6 +146,43 @@ describe('StayUpdatesService (Postgres, fake sender)', () => {
     expect(await notifiedVersion(guest.id)).toBe(versionB);
   });
 
+  it('shows a guest the updates of all their current stays, and nobody else', async () => {
+    const guest = { guestRef: 'guest-a', role: 'guest' as const };
+    const own = { guestRef: guest.guestRef };
+    for (const [ref, endsOn] of [
+      ['R-1', '2099-01-01'],
+      ['R-2', '2099-02-01'],
+      ['R-past', '2020-01-01'],
+    ]) {
+      const { id } = await stay(ref, versionA, endsOn);
+      await prisma.guestStay.update({ where: { id }, data: own });
+    }
+    await stay('R-other');
+    // The second update fails to send: the guest still sees what changed.
+    await activate(versionB);
+    await updates.notifyStays(buildingId);
+    sender.failWith = 'number not reachable';
+    await activate(versionA);
+    await updates.notifyStays(buildingId);
+
+    const stays = new StaysService(prisma as unknown as PrismaService);
+    const view = await stays.ruleUpdates(guest, buildingId);
+
+    expect(view.stays.map((s) => [s.reservationRef, s.stayEndsOn])).toEqual([
+      ['R-1', '2099-01-01'],
+      ['R-2', '2099-02-01'],
+    ]);
+    for (const { updates: list } of view.stays) {
+      expect(list.map((u) => u.toVersionId)).toEqual([versionA, versionB]);
+      expect(list[1].sections).toMatchObject([
+        { heading: 'Parking', before: PARKING_A, after: PARKING_B },
+      ]);
+    }
+    await expect(
+      stays.ruleUpdates({ guestRef: 'stranger', role: 'guest' }, buildingId),
+    ).rejects.toThrow('you have no current stay at this building');
+  });
+
   it('excludes a guest whose stay has ended', async () => {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString();
     await stay('R-ended', versionA, yesterday.slice(0, 10));

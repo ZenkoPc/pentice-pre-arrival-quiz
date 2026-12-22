@@ -15,3 +15,9 @@ export const createStaySchema = z.object({
 });
 
 export type CreateStayInput = z.infer<typeof createStaySchema>;
+
+export const ruleUpdatesQuerySchema = z.object({
+  buildingId: z.coerce.number().int().positive(),
+});
+
+export type RuleUpdatesQuery = z.infer<typeof ruleUpdatesQuerySchema>;

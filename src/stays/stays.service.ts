@@ -4,9 +4,12 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { AuthUser } from '../auth/auth-user.js';
 import { PrismaService } from '../db/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
-import type { CreateStayInput } from './stays.schemas.js';
+import type { Category } from '../generated/prisma/enums.js';
+import type { UpdateSection } from './stay-updates.service.js';
+import { todayUtc, type CreateStayInput } from './stays.schemas.js';
 
 export interface StayView {
   id: number;
@@ -18,6 +21,25 @@ export interface StayView {
   /** The rules version the guest was last told about. */
   notifiedVersionId: number;
   preArrivalSentAt: Date;
+}
+
+/** The rule changes of a guest's current stays at one building. */
+export interface RuleUpdatesView {
+  buildingId: number;
+  stays: {
+    reservationRef: string;
+    /** YYYY-MM-DD. */
+    stayEndsOn: string;
+    /** Newest first. */
+    updates: {
+      fromVersionId: number;
+      toVersionId: number;
+      createdAt: Date;
+      message: string;
+      categories: Category[];
+      sections: UpdateSection[];
+    }[];
+  }[];
 }
 
 /** Guests who got the pre-arrival message, one stay per reservation. */
@@ -73,9 +95,61 @@ export class StaysService {
       reservationRef: stay.reservationRef,
       guestRef: stay.guestRef,
       buildingId: stay.buildingId,
-      stayEndsOn: stay.stayEndsOn.toISOString().slice(0, 10),
+      stayEndsOn: isoDate(stay.stayEndsOn),
       notifiedVersionId: stay.notifiedVersionId,
       preArrivalSentAt: stay.preArrivalSentAt,
     };
   }
+
+  /**
+   * Read-only. Every update is listed whatever its delivery status, so a guest
+   * whose message failed can still see what changed.
+   */
+  async ruleUpdates(
+    user: AuthUser,
+    buildingId: number,
+  ): Promise<RuleUpdatesView> {
+    const stays = await this.prisma.guestStay.findMany({
+      where: {
+        guestRef: user.guestRef,
+        buildingId,
+        stayEndsOn: { gte: new Date(todayUtc()) },
+      },
+      orderBy: [{ stayEndsOn: 'asc' }, { id: 'asc' }],
+      select: {
+        reservationRef: true,
+        stayEndsOn: true,
+        updates: {
+          orderBy: { id: 'desc' },
+          select: {
+            fromVersionId: true,
+            toVersionId: true,
+            createdAt: true,
+            message: true,
+            categories: true,
+            sections: true,
+          },
+        },
+      },
+    });
+    if (stays.length === 0) {
+      throw new NotFoundException('you have no current stay at this building');
+    }
+    return {
+      buildingId,
+      stays: stays.map((stay) => ({
+        reservationRef: stay.reservationRef,
+        stayEndsOn: isoDate(stay.stayEndsOn),
+        updates: stay.updates.map((update) => ({
+          ...update,
+          // Written only by StayUpdatesService, in this shape.
+          sections: update.sections as unknown as UpdateSection[],
+        })),
+      })),
+    };
+  }
+}
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }

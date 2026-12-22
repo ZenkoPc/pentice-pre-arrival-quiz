@@ -10,6 +10,7 @@ flowchart LR
   bank -->|create attempt, guest| attempt[(Attempt<br/>frozen quiz)]
   attempt -->|submit, guest| answers[(Answers and score)]
   answers --> reports[Front desk view<br/>Most-missed report]
+  bank -->|a new version is active| updates[(Rule-change updates<br/>one per guest told)]
 ```
 
 1. **Sync** (staff, `POST /v1/buildings/:id/sync`). The only path that calls an LLM; guest requests never do.
@@ -22,6 +23,12 @@ flowchart LR
 3. **Attempt** (guest, `POST /v1/attempts`). A seeded random pick of `quizSize` (6) questions from the active bank, with at least 1 multi-answer question when the bank has one, ordered by category risk, lowest first, so the riskiest weigh most. The order, the weights `1.1^(i−1)`, the pass threshold and the scoring policy are frozen in one transaction, with an unguessable token.
 4. **Submit** (guest, `POST /v1/attempts/:token/submission`). Validates the selections, scores them with the attempt's frozen weights, threshold and policy, and stores the score and one answer row per question, once.
 5. **Reports** (staff). `GET /v1/front-desk/attempts` shows each guest's latest attempt with score, pass result and missed categories. `GET /v1/ops/most-missed` ranks questions by miss rate (score below 4), on first attempts unless `includeRetakes=true`.
+6. **Rule-change updates** (no LLM). The booking system sends the pre-arrival message; `POST /v1/buildings/:id/stays` (staff) records it as a stay, with the version active at that moment. When a sync makes another version active, by publishing it or by going back to an older one, one background job (`StayUpdatesService.notifyStays`) tells the guests it affects. A failed sync starts no job.
+   - **Who:** every stay at the building that has not ended (`stay_ends_on`, in UTC) and whose `notified_version_id` is not the version active when the job runs. Comparing with what each guest was last told, not with the previous version, covers several changes in a row and A → B → A.
+   - **What counts:** a section added, removed or edited (its hash changed) whose risk is at least `notifications.minRisk` (3). A section's risk is the highest `categoryRisk` among its questions' categories in the two versions. A section with no questions in either, for example one lost to an outage, has unknown risk and counts: when in doubt, notify. If nothing counts, nothing is sent and `notified_version_id` stays, so the next change is still measured from what the guest knows.
+   - **Once per change:** an update is the guest's move from the version they know to the active one. One transaction moves `notified_version_id` with a compare-and-set and inserts the update as `pending`. That compare-and-set is the only guard against duplicates: a rerun or a parallel job finds the guest already moved. There is no unique key on the version, because rules can come back to one (A → B → A → B) and each return is news. The transaction reads the building `FOR SHARE`, so a publish waits for it and the next job sees where the guest stands; recording a stay does the same.
+   - **Delivery:** after the commit, each update is sent with its row locked, then marked `sent`, or `failed` with its `failure_reason`. Failed is final. An update left `pending` by a crash is sent by the building's next job. A crash after the send and before the mark repeats that message, with the same `idempotencyKey` so a provider can drop it. The sender is a stub that logs the message.
+   - **Reading it:** `GET /v1/rule-updates?buildingId=` (guest) returns the changed sections, before and after, for the guest's current stays, whatever the delivery status.
 
 ## Data model
 
@@ -35,6 +42,8 @@ flowchart LR
 | `attempt_questions` | per attempt: position, question, frozen weight | never updated or deleted |
 | `answers` | per attempt and question: the selected options and the score | never updated or deleted |
 | `llm_calls` | every LLM try: version, section, provider, model, try number, latency, tokens, accepted count, rejected questions with reasons, error (Groq organization id redacted), fallback used | append-only by design |
+| `guest_stays` | one per pre-arrival message: `reservation_ref`, `guest_ref`, building, `stay_ends_on`, `notified_version_id` (the version in the last message the guest got) | unique `reservation_ref`, so a returning guest gets a new stay; `notified_version_id` moves only by compare-and-set |
+| `stay_updates` | one per change told to a guest: from and to version, categories, the changed sections before and after, message, status (`pending`, `sent`, `failed`), `sent_at`, `failure_reason` | `sent_at` set exactly when sent, `failure_reason` exactly when failed (CHECKs) |
 
 ## What an attempt is
 
@@ -54,6 +63,8 @@ Postgres enforces it, so no code path, including a bug or a manual query through
 | Shapes and ranges | always | CHECK constraints: exactly 4 options, 1-3 correct indices within 0-3, `is_multi` matching the count, threshold in (0, 1], scores within 0-4, positive weights |
 
 In the app, a second submit is refused by a conditional update (`pending` to `submitted`): of two parallel submits, the second waits for the first, finds the status changed and gets 409. A rules change creates a new version with new questions, and a config change applies only to new attempts; neither touches an existing attempt.
+
+`stay_updates` is deliberately not append-only and has no such trigger: its status changes after the insert, from `pending` to `sent` or `failed`. The code never changes its other columns, but Postgres does not enforce that.
 
 ## What happens on a reload
 

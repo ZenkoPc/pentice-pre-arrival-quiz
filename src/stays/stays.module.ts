@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { quizConfig } from '../config/quiz.config.js';
 import { LogMessageSender, MessageSender } from './message-sender.js';
+import { RuleUpdatesController } from './rule-updates.controller.js';
 import {
   StayUpdatesService,
   UPDATE_RETRY_BACKOFF_MS,
@@ -9,7 +10,7 @@ import { StaysController } from './stays.controller.js';
 import { StaysService } from './stays.service.js';
 
 @Module({
-  controllers: [StaysController],
+  controllers: [StaysController, RuleUpdatesController],
   providers: [
     StaysService,
     StayUpdatesService,
