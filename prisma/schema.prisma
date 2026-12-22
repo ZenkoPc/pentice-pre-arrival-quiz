@@ -22,6 +22,14 @@ enum VersionStatus {
   @@map("version_status")
 }
 
+enum StayUpdateStatus {
+  pending
+  sent
+  failed
+
+  @@map("stay_update_status")
+}
+
 enum AttemptStatus {
   pending
   submitted
@@ -62,6 +70,7 @@ model Building {
   activeVersion RulesetVersion?  @relation("ActiveVersion", fields: [activeVersionId], references: [id])
   versions      RulesetVersion[] @relation("BuildingVersions")
   attempts      Attempt[]
+  stays         GuestStay[]
 
   @@map("buildings")
 }
@@ -86,6 +95,9 @@ model RulesetVersion {
   originQuestions Question[]
   attempts        Attempt[]
   llmCalls        LlmCall[]
+  notifiedStays   GuestStay[]       @relation("StayNotifiedVersion")
+  updatesFrom     StayUpdate[]      @relation("StayUpdateFrom")
+  updatesTo       StayUpdate[]      @relation("StayUpdateTo")
 
   @@unique([buildingId, contentHash])
   @@map("ruleset_versions")
@@ -211,4 +223,53 @@ model LlmCall {
 
   @@index([versionId])
   @@map("llm_calls")
+}
+
+// One stay = one pre-arrival message sent to a guest for a reservation.
+model GuestStay {
+  id                Int      @id @default(autoincrement())
+  // The booking system's reservation id: a returning guest gets a new stay.
+  reservationRef    String   @unique @map("reservation_ref")
+  // The guest's account id (the JWT `sub`).
+  guestRef          String   @map("guest_ref")
+  buildingId        Int      @map("building_id")
+  // Last day of the stay; updates stop after it.
+  stayEndsOn        DateTime @map("stay_ends_on") @db.Date
+  // The version in the last message the guest got: the pre-arrival message,
+  // then each update. Changes are measured against it.
+  notifiedVersionId Int      @map("notified_version_id")
+  preArrivalSentAt  DateTime @default(now()) @map("pre_arrival_sent_at") @db.Timestamptz(6)
+
+  building        Building       @relation(fields: [buildingId], references: [id])
+  notifiedVersion RulesetVersion @relation("StayNotifiedVersion", fields: [notifiedVersionId], references: [id])
+  updates         StayUpdate[]
+
+  @@index([buildingId, stayEndsOn])
+  @@index([guestRef, buildingId])
+  @@map("guest_stays")
+}
+
+// One rule-change update for one stay. Not append-only: the status moves
+// from pending to sent or failed once the message is handed to the sender.
+model StayUpdate {
+  id            Int              @id @default(autoincrement())
+  stayId        Int              @map("stay_id")
+  fromVersionId Int              @map("from_version_id")
+  toVersionId   Int              @map("to_version_id")
+  categories    Category[]
+  // [{ key, heading, change, categories, risk, before, after }], frozen when made.
+  sections      Json
+  message       String
+  status        StayUpdateStatus @default(pending)
+  sentAt        DateTime?        @map("sent_at") @db.Timestamptz(6)
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  stay        GuestStay      @relation(fields: [stayId], references: [id])
+  fromVersion RulesetVersion @relation("StayUpdateFrom", fields: [fromVersionId], references: [id])
+  toVersion   RulesetVersion @relation("StayUpdateTo", fields: [toVersionId], references: [id])
+
+  // Idempotency: a guest is never updated twice about the same version.
+  @@unique([stayId, toVersionId])
+  @@index([status])
+  @@map("stay_updates")
 }

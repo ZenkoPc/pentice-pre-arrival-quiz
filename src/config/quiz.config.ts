@@ -27,6 +27,14 @@ export interface GenerationSettings {
   maxRulesBytes: number;
 }
 
+export interface NotificationSettings {
+  /**
+   * Lowest category risk whose rules change sends a guest an update during
+   * their stay. 3 = only money or the stay at stake.
+   */
+  minRisk: Risk;
+}
+
 export interface QuizConfig {
   /** Share of the maximum score needed to pass, in (0, 1]. */
   passThreshold: number;
@@ -39,6 +47,7 @@ export interface QuizConfig {
   /** Higher risk questions go later in the quiz, where they weigh more. */
   categoryRisk: Record<Category, Risk>;
   generation: GenerationSettings;
+  notifications: NotificationSettings;
 }
 
 // TypeScript checks the shape; zod checks the ranges a type can't express.
@@ -54,6 +63,9 @@ const rangesSchema = z.object({
     fetchTimeoutMs: z.number().int().positive(),
     staleClaimMinutes: z.number().int().positive(),
     maxRulesBytes: z.number().int().positive(),
+  }),
+  notifications: z.object({
+    minRisk: z.number().int().min(1).max(3),
   }),
 });
 
@@ -100,5 +112,8 @@ export const quizConfig: QuizConfig = checkRanges({
     fetchTimeoutMs: 10000,
     staleClaimMinutes: 10,
     maxRulesBytes: 256 * 1024,
+  },
+  notifications: {
+    minRisk: 3,
   },
 });
